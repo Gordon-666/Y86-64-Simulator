@@ -1,43 +1,32 @@
-# Y86-64 Simulator (Python 框架)
+# Y86-64 顺序处理器模拟器
 
-## 简介
+基于 [ICS 课程 Python 模板](https://github.com/ICS-26Fall-FDU/PJ-Y86-Simulator-py)。使用 Python 3 标准库，支持 12 种主操作码。CPU 从标准输入加载 .yo 机器码，逐条执行并输出包含 PC、REG、MEM、CC 和 STAT 的 JSON 快照。
 
-在本实验中，你将实现一个 Y86-64 指令集 CPU 模拟器。此仓库中，我们在 `cpu.py` 中已经为你搭建好了文件解析器（Parser）和主循环骨架。你的任务是补全各个执行阶段的核心数据通路逻辑。
+## 运行和验证
 
-```bash
-.
-├─ test/           # 测试指令文件 (.yo 机器码文件)
-├─ answer/         # 指令执行的标准结果快照 (.json)
-├─ test.py         # 自动化评测脚本：运行模拟器 + 严格比对结果
-└─ cpu.py          # 你需要完善的模拟器源代码
-```
-
-## 测试方法
-
-请确保在 Python 3 环境下运行。使用以下命令进行自动化测试与评分：
-
-```bash
+```sh
 python test.py --bin "python cpu.py"
+python -B check_extra.py
+python -B demo.py
 ```
 
-如果你只想测试单个文件以观察输出格式，可以使用标准输入重定向：
-```bash
-python cpu.py < test/abs-asum-cmov.yo
+在 PowerShell 中可以用 `Get-Content test/asum.yo | python cpu.py` 查看完整 JSON。在 Bash 中使用 `python cpu.py < test/asum.yo`。
+
+## 观察指令执行
+
+```sh
+python demo.py --all
+python demo.py --pc 0x77
+python demo.py test/poptest.yo --pc 0x16
+python demo.py test/prog1.yo --step
 ```
 
----
+- demo.py 调用 cpu.py 的六个阶段，默认显示 asum.yo 中的调用、跳转、返回和停机。PC 是当前指令地址，next 是执行后的地址。
+- 0x077 处的 mrmovq 依次从 0x18、0x20、0x28、0x30 取数。0x087 的 jne 共判断五次，前四次跳转，最后一次顺序执行。程序在第 34 步停机，%rax 为 0xabcdabcdabcd。
+- poptest.yo 中的 popq %rsp 会写两次同一寄存器。先写栈顶加八的结果 0x100，再写弹出的 0xabcd。
 
-## 实验任务
+## 实现
 
-为了通过所有测试用例，你需要在 `cpu.py` 相应的 `TODO` 处实现以下 Y86-64 核心指令集的逻辑：
+取指通过游标计算 valP，译码选择两个源寄存器。执行阶段在 Python 整数上计算有符号结果，再截断到 64 位。只有 OPq 改写条件码。访存和写回分别处理内存与寄存器。最后根据指令选择 valP、valC 或 valM 作为下一条指令的地址。
 
-- **数据传送指令**：`irmovq`, `rrmovq`, `mrmovq`, `rmmovq`
-- **条件传送指令**：`cmovXX` (包括 `cmovle`, `cmovl`, `cmove`, `cmovne`, `cmovge`, `cmovg`)
-- **算术与逻辑运算指令 (`OPq`)**：`addq`, `subq`, `andq`, `xorq`（需正确更新 `ZF`, `SF`, `OF` 条件码）
-- **分支与跳转指令**：`jmp` (无条件跳转) 以及 `jXX` (条件跳转，如 `je`, `jne`, `jle` 等)
-- **函数调用与栈操作**：`pushq`, `popq`, `call`, `ret`
-- **系统控制**：`halt`, `nop`
-
-完成后请把仓库链接提交至 E-Learning 平台。
-
-你需要另行准备用于汇报的演示文稿，并单独提交到 E-Learning 平台的另一个作业上。
+取指失败立即记录状态。按课程模板，访存越界仍执行写回，随后停机并保留当前 PC。check_extra.py 验证溢出、条件判断、栈指针别名、地址异常和演示轨迹。
